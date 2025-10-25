@@ -1,6 +1,3 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
 generator client {
   provider = "prisma-client-js"
 }
@@ -10,29 +7,91 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+// ============== ENUMS ==============
 enum Role {
-  USER
-  ADMIN
-  MODERATOR
+  SUPERADMIN
+  COACH
+  REFEREE
+  HEAD_REFEREE
+  ORGANIZER
+  COMPETITOR
 }
 
+enum MartialArt {
+  JUDO
+  KARATE
+  TAEKWONDO
+}
+
+enum GenderType {
+  MALE
+  FEMALE
+  OTHER
+}
+
+enum BeltRank {
+  WHITE
+  YELLOW
+  ORANGE
+  GREEN
+  BLUE
+  BROWN
+  BLACK
+  HIGHER
+}
+
+enum CompetitorStatus {
+  ACTIVE
+  INACTIVE
+  BANNED
+  SUSPENDED
+}
+
+enum RefereeLevel {
+  REGIONAL
+  NATIONAL
+  INTERNATIONAL
+}
+
+// ============== USER MODEL ==============
 model User {
-  id        String   @id @default(cuid())
-  email     String   @unique
-  username  String   @unique
-  password  String
-  firstName String?
-  lastName  String?
-  role      Role     @default(USER)
-  isActive  Boolean  @default(true)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id                String   @id @default(cuid())
+  email             String   @unique
+  username          String   @unique
+  password          String
+  firstName         String?
+  lastName          String?
+  phoneNumber       String?
+  profileImage      String?
+  role              Role     @default(COMPETITOR)
+  isActive          Boolean  @default(true)
+  isVerified        Boolean  @default(false)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
 
-  refreshTokens RefreshToken[]
+  // Role-specific profiles
+  coachProfile        CoachProfile?
+  refereeProfile      RefereeProfile?
+  headRefereeProfile  HeadRefereeProfile?
+  competitorProfile   CompetitorProfile?
 
+  // Relations
+  refreshTokens       RefreshToken[]
+  clubsOwned          Club[] @relation("OwnerToClub")
+  clubMemberships     ClubMember[]
+
+  // Indexes for filtering and searching
+  @@index([role])
+  @@index([isActive])
+  @@index([isVerified])
+  @@index([createdAt])
+  @@index([updatedAt])
+  @@index([email])
+  @@index([username])
   @@map("users")
 }
 
+// ============== AUTHENTICATION ==============
 model RefreshToken {
   id        String   @id @default(cuid())
   token     String   @unique
@@ -42,5 +101,199 @@ model RefreshToken {
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  // Indexes for token lookups and cleanup
+  @@index([userId])
+  @@index([expiresAt])
   @@map("refresh_tokens")
+}
+
+// ============== CLUB MODEL ==============
+model Club {
+  id                  String   @id @default(cuid())
+  name                String
+  description         String?
+  owner_id            String
+  location            String?
+  country             String?
+  city                String?
+  state               String?
+  postalCode          String?
+  address             String?
+  phoneNumber         String?
+  email               String?
+  website             String?
+  logo                String?
+  banner              String?
+  foundedYear         Int?
+  registrationNumber  String   @unique
+  martialArts         MartialArt[]
+  isVerified          Boolean  @default(false)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  owner               User @relation("OwnerToClub", fields: [owner_id], references: [id], onDelete: Cascade)
+  coaches             CoachProfile[] @relation("ClubToCoach")
+  competitors         CompetitorProfile[] @relation("ClubToCompetitor")
+  members             ClubMember[]
+  facilities          Facility[]
+
+  // Indexes for filtering and lookups
+  @@index([owner_id])
+  @@index([country])
+  @@index([isVerified])
+  @@index([createdAt])
+  @@map("clubs")
+}
+
+// ============== CLUB MEMBERSHIP ==============
+model ClubMember {
+  id              String   @id @default(cuid())
+  userId          String
+  clubId          String
+  role            String   @default("MEMBER")
+  joinedAt        DateTime @default(now())
+  status          String   @default("ACTIVE")
+
+  user            User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  club            Club @relation(fields: [clubId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, clubId])
+  @@index([userId])
+  @@index([clubId])
+  @@index([status])
+  @@map("club_members")
+}
+
+// ============== FACILITY MODEL ==============
+model Facility {
+  id          String   @id @default(cuid())
+  clubId      String
+  name        String
+  description String?
+  type        String
+  capacity    Int?
+  image       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  club        Club @relation(fields: [clubId], references: [id], onDelete: Cascade)
+
+  @@index([clubId])
+  @@map("facilities")
+}
+
+// ============== COACH PROFILE ==============
+model CoachProfile {
+  id                  String   @id @default(cuid())
+  userId              String   @unique
+  clubId              String?
+  bio                 String?
+  yearsExperience     Int      @default(0)
+  specializations     MartialArt[]
+  certifications      String?
+  beltRanks           String?
+  bankAccountNumber   String?
+  bankCode            String?
+  taxId               String?
+  profileComplete     Boolean  @default(false)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  user                User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  club                Club? @relation("ClubToCoach", fields: [clubId], references: [id])
+  coachReferences     CompetitorProfile[] @relation("CompetitorToCoach")
+
+  @@index([userId])
+  @@index([clubId])
+  @@map("coach_profiles")
+}
+
+// ============== REFEREE PROFILE ==============
+model RefereeProfile {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  licenseNumber   String   @unique
+  martialArts     MartialArt[]
+  yearsExperience Int      @default(0)
+  certifications  String?
+  level           RefereeLevel
+  assignedRegion  String?
+  country         String?
+  bankAccountNumber String?
+  bankCode        String?
+  taxId           String?
+  profileComplete Boolean  @default(false)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  user            User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([level])
+  @@index([country])
+  @@map("referee_profiles")
+}
+
+// ============== HEAD REFEREE PROFILE ==============
+model HeadRefereeProfile {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  licenseNumber   String   @unique
+  martialArts     MartialArt[]
+  yearsExperience Int      @default(0)
+  certifications  String?
+  assignedRegion  String?
+  country         String?
+  bankAccountNumber String?
+  bankCode        String?
+  taxId           String?
+  profileComplete Boolean  @default(false)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  user            User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([country])
+  @@map("head_referee_profiles")
+}
+
+// ============== COMPETITOR PROFILE ==============
+model CompetitorProfile {
+  id                String   @id @default(cuid())
+  userId            String   @unique
+  clubId            String?
+  coachId           String?
+  gender            GenderType
+  dateOfBirth       DateTime?
+  nationality       String?
+  country           String?
+  state             String?
+  city              String?
+  height            Float?
+  weight            Float?
+  bloodType         String?
+  emergencyContact  String?
+  emergencyPhone    String?
+  martialArts       MartialArt[]
+  beltRanks         String?
+  skillLevel        String?
+  achievements      String?
+  registrationNumber String @unique
+  status            CompetitorStatus @default(ACTIVE)
+  isIndependent     Boolean  @default(false)
+  profileComplete   Boolean  @default(false)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  user              User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  club              Club? @relation("ClubToCompetitor", fields: [clubId], references: [id])
+  coach             CoachProfile? @relation("CompetitorToCoach", fields: [coachId], references: [id])
+
+  @@index([userId])
+  @@index([clubId])
+  @@index([coachId])
+  @@index([country])
+  @@index([status])
+  @@map("competitor_profiles")
 }

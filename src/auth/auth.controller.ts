@@ -6,7 +6,6 @@ import {
   HttpStatus,
   Get,
   UseGuards,
-  Request,
   UnauthorizedException,
 } from '@nestjs/common';
 import {
@@ -17,14 +16,19 @@ import {
   ApiBody,
 } from '@nestjs/swagger';
 import { AuthService } from './auth.service';
-import { RegisterDto, LoginDto, RefreshTokenDto } from './dto/auth.dto';
+import { RegisterDto, LoginDto, RefreshTokenDto, SelectRoleDto } from './dto/auth.dto';
 import {
   AuthResponseDto,
   TokenPairDto,
   UserResponseDto,
-  MessageResponseDto,
   ErrorResponseDto,
 } from './dto/auth-response.dto';
+import {
+  CreateCompetitorProfileDto,
+  CreateCoachProfileDto,
+  CreateRefereeProfileDto,
+  CreateHeadRefereeProfileDto,
+} from './dto/role-profile.dto';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { RolesGuard } from './guards/roles.guard';
 import { Roles } from './decorators/roles.decorator';
@@ -38,9 +42,9 @@ export class AuthController {
 
   @Post('register')
   @ApiOperation({
-    summary: 'Register new user',
+    summary: 'Register new user with role',
     description:
-      'Create a new user account with email, username, and password. Returns user info and JWT tokens.',
+      'Create a new user account with email, username, password, and role. User must select one of: COACH, REFEREE, HEAD_REFEREE, ORGANIZER, or COMPETITOR. SUPERADMIN role cannot be assigned during registration. Returns user info and JWT tokens.',
   })
   @ApiResponse({
     status: 201,
@@ -54,7 +58,7 @@ export class AuthController {
   })
   @ApiResponse({
     status: 400,
-    description: 'Validation failed',
+    description: 'Validation failed or invalid role',
     type: ErrorResponseDto,
   })
   @ApiBody({ type: RegisterDto })
@@ -132,6 +136,7 @@ export class AuthController {
   @Post('logout-all')
   @HttpCode(HttpStatus.NO_CONTENT)
   @UseGuards(JwtAuthGuard)
+  @Roles("SUPERADMIN")
   @ApiBearerAuth('access-token')
   @ApiOperation({
     summary: 'Logout from all devices',
@@ -175,18 +180,27 @@ export class AuthController {
     return user;
   }
 
-  @Get('admin-only')
+
+
+  @Post('role/select')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(Role.ADMIN)
+  @Roles('SUPERADMIN')
   @ApiBearerAuth('access-token')
   @ApiOperation({
-    summary: 'Admin-only endpoint',
-    description: 'Example endpoint that requires ADMIN role.',
+    summary: 'Admin: Change user role',
+    description:
+      'SUPERADMIN only: Change a user role after registration. Useful for role corrections or admin overrides. Available roles: COMPETITOR, COACH, REFEREE, HEAD_REFEREE, ORGANIZER, SUPERADMIN',
   })
+  @ApiBody({ type: SelectRoleDto })
   @ApiResponse({
     status: 200,
-    description: 'Access granted for admin user',
-    type: MessageResponseDto,
+    description: 'User role changed successfully',
+    type: UserResponseDto,
+  })
+  @ApiResponse({
+    status: 400,
+    description: 'Invalid request body or user not found',
+    type: ErrorResponseDto,
   })
   @ApiResponse({
     status: 401,
@@ -195,37 +209,136 @@ export class AuthController {
   })
   @ApiResponse({
     status: 403,
-    description: 'Insufficient permissions (not admin)',
+    description: 'Forbidden: Only SUPERADMIN can access this endpoint',
     type: ErrorResponseDto,
   })
-  adminOnly() {
-    return { message: 'This is an admin-only endpoint' };
+  async selectRole(
+    @Body() selectRoleDto: SelectRoleDto,
+  ) {
+    return await this.authService.updateUserRole(selectRoleDto.userId, selectRoleDto.role);
   }
 
-  @Get('moderator-or-admin')
+  @Post('profile/competitor')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(Role.ADMIN, Role.MODERATOR)
+  @Roles(Role.COMPETITOR)
   @ApiBearerAuth('access-token')
   @ApiOperation({
-    summary: 'Moderator or admin endpoint',
-    description: 'Example endpoint that requires MODERATOR or ADMIN role.',
+    summary: 'Create competitor profile',
+    description:
+      'Complete competitor profile with personal and physical details. Must be a COMPETITOR role user.',
+  })
+  @ApiBody({ type: CreateCompetitorProfileDto })
+  @ApiResponse({
+    status: 201,
+    description: 'Competitor profile created successfully',
   })
   @ApiResponse({
-    status: 200,
-    description: 'Access granted for moderator or admin user',
-    type: MessageResponseDto,
+    status: 400,
+    description: 'Invalid data or user is not a competitor',
+    type: ErrorResponseDto,
   })
   @ApiResponse({
     status: 401,
     description: 'Invalid or missing access token',
     type: ErrorResponseDto,
   })
+  async createCompetitorProfile(
+    @GetUser('id') userId: string,
+    @Body() profileDto: CreateCompetitorProfileDto,
+  ) {
+    return await this.authService.createCompetitorProfile(userId, profileDto);
+  }
+
+  @Post('profile/coach')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.COACH)
+  @ApiBearerAuth('access-token')
+  @ApiOperation({
+    summary: 'Create coach profile',
+    description:
+      'Complete coach profile with specializations and certifications. Must be a COACH role user.',
+  })
+  @ApiBody({ type: CreateCoachProfileDto })
   @ApiResponse({
-    status: 403,
-    description: 'Insufficient permissions (not moderator or admin)',
+    status: 201,
+    description: 'Coach profile created successfully',
+  })
+  @ApiResponse({
+    status: 400,
+    description: 'Invalid data or user is not a coach',
     type: ErrorResponseDto,
   })
-  moderatorOrAdmin() {
-    return { message: 'This endpoint is for moderators and admins' };
+  @ApiResponse({
+    status: 401,
+    description: 'Invalid or missing access token',
+    type: ErrorResponseDto,
+  })
+  async createCoachProfile(
+    @GetUser('id') userId: string,
+    @Body() profileDto: CreateCoachProfileDto,
+  ) {
+    return await this.authService.createCoachProfile(userId, profileDto);
+  }
+
+  @Post('profile/referee')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.REFEREE)
+  @ApiBearerAuth('access-token')
+  @ApiOperation({
+    summary: 'Create referee profile',
+    description:
+      'Complete referee profile with license and qualifications. Must be a REFEREE role user.',
+  })
+  @ApiBody({ type: CreateRefereeProfileDto })
+  @ApiResponse({
+    status: 201,
+    description: 'Referee profile created successfully',
+  })
+  @ApiResponse({
+    status: 400,
+    description: 'Invalid data or user is not a referee',
+    type: ErrorResponseDto,
+  })
+  @ApiResponse({
+    status: 401,
+    description: 'Invalid or missing access token',
+    type: ErrorResponseDto,
+  })
+  async createRefereeProfile(
+    @GetUser('id') userId: string,
+    @Body() profileDto: CreateRefereeProfileDto,
+  ) {
+    return await this.authService.createRefereeProfile(userId, profileDto);
+  }
+
+  @Post('profile/head-referee')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.HEAD_REFEREE)
+  @ApiBearerAuth('access-token')
+  @ApiOperation({
+    summary: 'Create head referee profile',
+    description:
+      'Complete head referee profile with license and qualifications. Must be a HEAD_REFEREE role user.',
+  })
+  @ApiBody({ type: CreateHeadRefereeProfileDto })
+  @ApiResponse({
+    status: 201,
+    description: 'Head referee profile created successfully',
+  })
+  @ApiResponse({
+    status: 400,
+    description: 'Invalid data or user is not a head referee',
+    type: ErrorResponseDto,
+  })
+  @ApiResponse({
+    status: 401,
+    description: 'Invalid or missing access token',
+    type: ErrorResponseDto,
+  })
+  async createHeadRefereeProfile(
+    @GetUser('id') userId: string,
+    @Body() profileDto: CreateHeadRefereeProfileDto,
+  ) {
+    return await this.authService.createHeadRefereeProfile(userId, profileDto);
   }
 }

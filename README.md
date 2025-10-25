@@ -1,16 +1,27 @@
-# NestJS Starter Template
+# Matchmat Sports Platform Backend
 
-A complete NestJS starter template with authentication, database, AWS S3, WebSockets, and Stripe payment integration.
+A complete NestJS backend for a martial arts sports platform (Judo, Karate, Taekwondo) with universal authentication, role-based profiles, and database integration.
+
+## 🎯 About Matchmat
+
+Matchmat is a comprehensive sports management platform specifically designed for martial arts competitions. The backend provides:
+- 6 distinct user roles (Competitor, Coach, Referee, Head Referee, Organizer, Superadmin)
+- Role-specific profile systems
+- 3 martial arts support (Judo, Karate, Taekwondo)
+- Club management
+- Real-time features with WebSockets
+- Payment processing with Stripe
 
 ## Features
 
-✅ **Complete Authentication System**
-- JWT-based authentication with access & refresh tokens
-- User registration and login
-- Role-based access control (USER, ADMIN, MODERATOR)
-- Protected routes and guards
-- Password hashing with bcrypt
-- Token refresh mechanism
+✅ **Complete Role-Based Authentication System**
+- JWT-based authentication with access & refresh tokens (15m access, 7d refresh)
+- Universal registration with role-specific profiles
+- 6 distinct roles: SUPERADMIN, COACH, REFEREE, HEAD_REFEREE, ORGANIZER, COMPETITOR
+- Role-based access control (RBAC) with guards and decorators
+- Protected routes and comprehensive error handling
+- Password hashing with bcrypt (12 salt rounds)
+- Token refresh mechanism and device-specific logout
 
 ✅ **Database Integration**
 - PostgreSQL with Prisma ORM
@@ -219,6 +230,286 @@ Content-Type: application/json
   "expiresIn": 3600
 }
 ```
+
+## 🔍 Advanced Filtering & Querying with ApiFeatures
+
+The backend includes a powerful, reusable `ApiFeatures` class that provides advanced querying capabilities similar to MongoDB aggregation pipelines. This enables dynamic filtering, searching, pagination, sorting, and field selection across your API endpoints.
+
+### What is ApiFeatures?
+
+`ApiFeatures` is a chainable query builder class (`src/common/utils/api-features.ts`) that transforms query parameters into optimized Prisma queries. It handles:
+
+- ✅ **Dynamic Filtering** - Filter by enums, booleans, strings, numbers, ranges
+- ✅ **Full-Text Search** - Search across multiple fields with case-insensitive matching
+- ✅ **Pagination** - Skip/limit with automatic metadata (total, hasMore, currentPage)
+- ✅ **Sorting** - Sort by any field in ascending or descending order
+- ✅ **Field Selection** - Return only specific fields to reduce payload size
+- ✅ **Type Safety** - Full TypeScript support with proper types
+
+### Quick Example
+
+```bash
+# Basic filter and search
+GET /api/v1/users?role=COACH&isActive=true&search=john
+
+# Advanced: Filter + Search + Pagination + Sort + Field selection
+GET /api/v1/users?role=REFEREE&isVerified=true&search=john&skip=0&limit=20&sortBy=createdAt&sortOrder=desc&fields=id,email,username,role
+
+# Result includes pagination metadata
+{
+  "data": [{ "id": "...", "email": "..." }],
+  "skip": 0,
+  "limit": 20,
+  "total": 150,
+  "hasMore": true,
+  "pages": 8,
+  "currentPage": 1
+}
+```
+
+### Core Features
+
+#### 1. **Filtering**
+
+Filter by different data types with automatic validation:
+
+```bash
+# Enum filtering (validates against allowed values)
+GET /api/v1/users?role=COACH
+
+# Boolean filtering (accepts true/false)
+GET /api/v1/users?isActive=true&isVerified=false
+
+# String filtering (case-insensitive contains search)
+GET /api/v1/users?country=Canada
+
+# Multiple filters combined
+GET /api/v1/users?role=COACH&isActive=true&country=Canada
+```
+
+**Supported Filter Types:**
+- `enum` - Validates against predefined values with clear error messages
+- `boolean` - Converts string "true"/"false" to boolean
+- `string` - Case-insensitive partial match
+- `exact` - Exact match
+- `number` - Numeric value matching
+- `range` - Range queries with min-max format (e.g., `10-50`)
+
+#### 2. **Full-Text Search**
+
+Search across multiple fields simultaneously:
+
+```bash
+# Search by email, username, firstName, or lastName
+GET /api/v1/users?search=john
+
+# Combine with filters
+GET /api/v1/users?role=COACH&search=john&country=Canada
+```
+
+#### 3. **Pagination**
+
+Efficiently paginate through large datasets:
+
+```bash
+# Skip 20 records, return 10 per page
+GET /api/v1/users?skip=20&limit=10
+
+# Default: skip=0, limit=10, max=100 per page
+GET /api/v1/users
+
+# Response includes helpful metadata
+{
+  "data": [...],
+  "skip": 20,
+  "limit": 10,
+  "total": 500,
+  "hasMore": true,           // More records available?
+  "pages": 50,               // Total number of pages
+  "currentPage": 3           // Current page number (1-indexed)
+}
+```
+
+#### 4. **Sorting**
+
+Sort results by any field:
+
+```bash
+# Sort by creation date, newest first (default)
+GET /api/v1/users?sortBy=createdAt&sortOrder=desc
+
+# Sort by name, alphabetically
+GET /api/v1/users?sortBy=firstName&sortOrder=asc
+
+# Sort by update time
+GET /api/v1/users?sortBy=updatedAt&sortOrder=desc
+```
+
+**Available Sort Fields:** `createdAt`, `updatedAt`, `firstName`, `email`, and any other model field
+
+#### 5. **Field Selection**
+
+Return only specific fields to optimize responses:
+
+```bash
+# Return only these fields
+GET /api/v1/users?fields=id,email,username,role
+
+# Combine with other features
+GET /api/v1/users?role=COACH&skip=0&limit=10&fields=id,email,firstName,role
+```
+
+**Benefits:**
+- Reduced payload size
+- Faster API response times
+- Privacy control (exclude sensitive fields)
+- Custom response shapes
+
+### Query Parameter Reference
+
+| Parameter | Type | Default | Max | Description |
+|-----------|------|---------|-----|-------------|
+| `role` | enum | - | - | Filter by user role (SUPERADMIN, COACH, REFEREE, HEAD_REFEREE, ORGANIZER, COMPETITOR) |
+| `isActive` | boolean | - | - | Filter by active status (true/false) |
+| `isVerified` | boolean | - | - | Filter by verification status |
+| `country` | string | - | - | Filter by country (case-insensitive partial match) |
+| `search` | string | - | - | Search across email, username, firstName, lastName |
+| `skip` | number | 0 | - | Pagination offset (number of records to skip) |
+| `limit` | number | 10 | 100 | Records per page (max 100) |
+| `sortBy` | string | createdAt | - | Field to sort by |
+| `sortOrder` | string | desc | - | Sort direction: `asc` or `desc` |
+| `fields` | string | all | - | Comma-separated list of fields to return |
+
+### Real-World Examples
+
+```bash
+# Example 1: Find active coaches in Canada
+GET /api/v1/users?role=COACH&isActive=true&country=Canada
+
+# Example 2: Search for unverified referees
+GET /api/v1/users?role=REFEREE&isVerified=false&limit=50
+
+# Example 3: Get most recently updated competitors (page 2)
+GET /api/v1/users?role=COMPETITOR&sortBy=updatedAt&sortOrder=desc&skip=20&limit=10
+
+# Example 4: Search for "john" and only return id, email, name
+GET /api/v1/users?search=john&fields=id,email,firstName,lastName&limit=5
+
+# Example 5: Complex multi-filter query
+GET /api/v1/users?role=COACH&isActive=true&isVerified=true&country=Canada&search=smith&sortBy=createdAt&skip=0&limit=20&fields=id,email,firstName,lastName,role
+
+# Example 6: Get first 100 verified users sorted alphabetically
+GET /api/v1/users?isVerified=true&sortBy=firstName&sortOrder=asc&limit=100
+```
+
+### Implementation: How to Add ApiFeatures to New Endpoints
+
+The ApiFeatures class is designed to be reusable across your entire application. Here's how to add it to a new endpoint:
+
+**1. Create a flexible Query DTO:**
+```typescript
+// src/your-module/dto/query.dto.ts
+import { IsOptional, IsString } from 'class-validator';
+import { Type } from 'class-transformer';
+
+export class YourQueryDto {
+  @IsOptional()
+  @IsString()
+  status?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  skip?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  limit?: number;
+
+  @IsOptional()
+  @IsString()
+  search?: string;
+
+  // ... other optional filters
+}
+```
+
+**2. Use ApiFeatures in your service:**
+```typescript
+// src/your-module/your.service.ts
+import { ApiFeatures, FilterBuilder } from '../common/utils/api-features';
+
+async getItems(query: YourQueryDto) {
+  const apiFeatures = new ApiFeatures(query)
+    .filter([
+      FilterBuilder.enum('status', ['ACTIVE', 'INACTIVE', 'PENDING']),
+      FilterBuilder.string('name'),
+    ])
+    .search(['name', 'description', 'email'])
+    .sort('createdAt')
+    .selectFields(['id', 'name', 'status', 'createdAt'])
+    .paginate();
+
+  const builtQuery = apiFeatures.build();
+  const total = await this.prisma.yourModel.count({ where: builtQuery.where });
+
+  const data = await this.prisma.yourModel.findMany({
+    where: builtQuery.where,
+    select: builtQuery.select,
+    orderBy: builtQuery.orderBy,
+    skip: builtQuery.skip,
+    take: builtQuery.take,
+  });
+
+  return {
+    data,
+    ...apiFeatures.getPaginationMeta(total),
+  };
+}
+```
+
+**3. Use in your controller:**
+```typescript
+// src/your-module/your.controller.ts
+@Get()
+async getItems(@Query() query: YourQueryDto) {
+  return await this.yourService.getItems(query);
+}
+```
+
+### Error Handling
+
+ApiFeatures includes built-in validation for all filters:
+
+```bash
+# Invalid enum value - returns 400 with clear message
+GET /api/v1/users?role=INVALID_ROLE
+# Response: 400 Bad Request
+# "Invalid value for role. Allowed values: SUPERADMIN, COACH, REFEREE, HEAD_REFEREE, ORGANIZER, COMPETITOR"
+
+# Invalid sort order - returns 400
+GET /api/v1/users?sortOrder=middle
+# Response: 400 Bad Request
+# "sortOrder must be \"asc\" or \"desc\""
+
+# Empty filter values are ignored gracefully
+GET /api/v1/users?role=&isActive=
+# Returns: All users (filters ignored, no error)
+```
+
+### FilterBuilder Helper Class
+
+`FilterBuilder` provides a convenient way to configure filters:
+
+```typescript
+FilterBuilder.enum(field, allowedValues)      // Strict enum validation
+FilterBuilder.boolean(field)                   // String to boolean conversion
+FilterBuilder.string(field)                    // Case-insensitive partial match
+FilterBuilder.exact(field)                     // Exact match
+FilterBuilder.number(field)                    // Numeric matching
+FilterBuilder.range(field)                     // Range queries (min-max)
+```
+
+---
 
 ## Usage in Your Services
 
@@ -526,16 +817,38 @@ interface User {
 ```
 
 ### Roles
-- `USER` - Default role for new users
-- `ADMIN` - Full access to all resources
-- `MODERATOR` - Limited admin access
+- `SUPERADMIN` - Platform administrator with full access
+- `COACH` - Sports coach (can be affiliated with clubs)
+- `REFEREE` - Sports official/referee
+- `HEAD_REFEREE` - Senior referee overseeing other referees
+- `ORGANIZER` - Event/competition organizer
+- `COMPETITOR` - Athlete (default role, can be club member or independent)
 
-## Documentation Files
+### Role-Specific Profiles
+Each role (except SUPERADMIN and ORGANIZER for now) has additional profile data:
+- **CompetitorProfile** - Personal, physical, and sports details
+- **CoachProfile** - Bio, specializations, certifications
+- **RefereeProfile** - License, qualifications, region
+- **HeadRefereeProfile** - Senior referee details and assignments
 
-- **README.md**: Main project documentation and quick start guide
+## 📚 Documentation
+
+### Main Documentation
+Comprehensive documentation is organized in the `/docs` folder:
+
+- **docs/README.md** - Documentation index and quick navigation
+- **docs/IMPLEMENTATION_SUMMARY.md** - Complete overview of auth system
+- **docs/AUTHENTICATION_SETUP.md** - Detailed setup guide and API reference
+- **docs/PRISMA_GUIDE.md** - Prisma ORM tutorial and database management
+- **docs/API_EXAMPLES.md** - cURL and Postman examples for testing
+
+### Module-Specific Documentation
 - **src/websocket/README.md**: WebSocket implementation guide and examples
 - **src/stripe/README.md**: Stripe payment integration documentation
+
+### Interactive Documentation
 - **Interactive Swagger Documentation**: Available at `http://localhost:3000/api` when running
+- Test all endpoints directly from your browser with built-in Swagger UI
 
 ## Getting Stripe Credentials
 

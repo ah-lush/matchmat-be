@@ -3,24 +3,19 @@ import {
   UnauthorizedException,
   ConflictException,
   NotFoundException,
+  BadRequestException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { JwtTokenService, TokenPair } from './jwt.service';
 import * as bcrypt from 'bcrypt';
 import type { User, Role } from '@prisma/client';
-
-export interface RegisterDto {
-  email: string;
-  username: string;
-  password: string;
-  firstName?: string;
-  lastName?: string;
-}
-
-export interface LoginDto {
-  email: string;
-  password: string;
-}
+import {
+  CreateCompetitorProfileDto,
+  CreateCoachProfileDto,
+  CreateRefereeProfileDto,
+  CreateHeadRefereeProfileDto,
+} from './dto/role-profile.dto';
+import { RegisterDto, LoginDto } from './dto/auth.dto';
 
 export interface AuthResponse {
   user: Omit<User, 'password'>;
@@ -35,9 +30,8 @@ export class AuthService {
   ) {}
 
   async register(registerDto: RegisterDto): Promise<AuthResponse> {
-    const { email, username, password, firstName, lastName } = registerDto;
+    const { email, username, password, firstName, lastName, role } = registerDto;
 
-    // Check if user already exists
     const existingUser = await this.prisma.user.findFirst({
       where: {
         OR: [{ email }, { username }],
@@ -50,11 +44,9 @@ export class AuthService {
       );
     }
 
-    // Hash password
     const saltRounds = 12;
     const hashedPassword = await bcrypt.hash(password, saltRounds);
 
-    // Create user
     const user = await this.prisma.user.create({
       data: {
         email,
@@ -62,10 +54,10 @@ export class AuthService {
         password: hashedPassword,
         firstName,
         lastName,
+        role: role as Role,
       },
     });
 
-    // Generate tokens
     const tokens = await this.jwtTokenService.generateTokenPair({
       sub: user.id,
       email: user.email,
@@ -73,7 +65,6 @@ export class AuthService {
       role: user.role,
     });
 
-    // Store refresh token
     await this.storeRefreshToken(user.id, tokens.refreshToken);
 
     const { password: _password, ...userWithoutPassword } = user;
@@ -87,7 +78,6 @@ export class AuthService {
   async login(loginDto: LoginDto): Promise<AuthResponse> {
     const { email, password } = loginDto;
 
-    // Find user by email
     const user = await this.prisma.user.findUnique({
       where: { email },
     });
@@ -100,14 +90,12 @@ export class AuthService {
       throw new UnauthorizedException('Account is disabled');
     }
 
-    // Verify password
     const isPasswordValid = await bcrypt.compare(password, user.password);
 
     if (!isPasswordValid) {
       throw new UnauthorizedException('Invalid credentials');
     }
 
-    // Generate tokens
     const tokens = await this.jwtTokenService.generateTokenPair({
       sub: user.id,
       email: user.email,
@@ -115,7 +103,6 @@ export class AuthService {
       role: user.role,
     });
 
-    // Store refresh token
     await this.storeRefreshToken(user.id, tokens.refreshToken);
 
     const { password: _password, ...userWithoutPassword } = user;
@@ -128,10 +115,8 @@ export class AuthService {
 
   async refreshTokens(refreshToken: string): Promise<TokenPair> {
     try {
-      // Verify refresh token
       await this.jwtTokenService.verifyRefreshToken(refreshToken);
 
-      // Check if refresh token exists in database
       const storedToken = await this.prisma.refreshToken.findUnique({
         where: { token: refreshToken },
         include: { user: true },
@@ -145,7 +130,6 @@ export class AuthService {
         throw new UnauthorizedException('Account is disabled');
       }
 
-      // Generate new tokens
       const tokens = await this.jwtTokenService.generateTokenPair({
         sub: storedToken.user.id,
         email: storedToken.user.email,
@@ -153,7 +137,6 @@ export class AuthService {
         role: storedToken.user.role,
       });
 
-      // Remove old refresh token and store new one
       await this.prisma.refreshToken.delete({
         where: { token: refreshToken },
       });
@@ -216,7 +199,6 @@ export class AuthService {
     userId: string,
     token: string,
   ): Promise<void> {
-    // Calculate expiration date (7 days from now)
     const expiresAt = new Date();
     expiresAt.setDate(expiresAt.getDate() + 7);
 
@@ -229,7 +211,6 @@ export class AuthService {
     });
   }
 
-  // Clean up expired refresh tokens
   async cleanupExpiredTokens(): Promise<void> {
     try {
       await this.prisma.refreshToken.deleteMany({
@@ -240,7 +221,197 @@ export class AuthService {
         },
       });
     } catch (_error) {
-      // Log error if needed
     }
+  }
+
+  // ============== ROLE-SPECIFIC PROFILE CREATION ==============
+
+  /**
+   * Create competitor profile after registration
+   */
+  async createCompetitorProfile(
+    userId: string,
+    profileData: CreateCompetitorProfileDto,
+  ) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+    });
+
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+
+    if (user.role !== 'COMPETITOR') {
+      throw new BadRequestException(
+        'User role must be COMPETITOR to create competitor profile',
+      );
+    }
+
+    const registrationNumber = `COMP-${Date.now()}`;
+
+    const competitorProfile = await this.prisma.competitorProfile.create({
+      data: {
+        userId,
+        registrationNumber,
+        gender: profileData.gender,
+        dateOfBirth: profileData.dateOfBirth
+          ? new Date(profileData.dateOfBirth)
+          : undefined,
+        nationality: profileData.nationality,
+        country: profileData.country,
+        state: profileData.state,
+        city: profileData.city,
+        height: profileData.height,
+        weight: profileData.weight,
+        bloodType: profileData.bloodType,
+        emergencyContact: profileData.emergencyContact,
+        emergencyPhone: profileData.emergencyPhone,
+        martialArts: profileData.martialArts || [],
+        skillLevel: profileData.skillLevel,
+        isIndependent: profileData.isIndependent ?? true,
+        clubId: profileData.clubId,
+        coachId: profileData.coachId,
+        profileComplete: true,
+      },
+    });
+
+    return competitorProfile;
+  }
+
+  /**
+   * Create coach profile after registration
+   */
+  async createCoachProfile(userId: string, profileData: CreateCoachProfileDto) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+    });
+
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+
+    if (user.role !== 'COACH') {
+      throw new BadRequestException(
+        'User role must be COACH to create coach profile',
+      );
+    }
+
+    const coachProfile = await this.prisma.coachProfile.create({
+      data: {
+        userId,
+        bio: profileData.bio,
+        yearsExperience: profileData.yearsExperience || 0,
+        specializations: profileData.specializations || [],
+        certifications: profileData.certifications,
+        beltRanks: profileData.beltRanks,
+        bankAccountNumber: profileData.bankAccountNumber,
+        bankCode: profileData.bankCode,
+        taxId: profileData.taxId,
+        clubId: profileData.clubId,
+        profileComplete: true,
+      },
+    });
+
+    return coachProfile;
+  }
+
+  /**
+   * Create referee profile after registration
+   */
+  async createRefereeProfile(
+    userId: string,
+    profileData: CreateRefereeProfileDto,
+  ) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+    });
+
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+
+    if (user.role !== 'REFEREE') {
+      throw new BadRequestException(
+        'User role must be REFEREE to create referee profile',
+      );
+    }
+
+    // Check if license number already exists
+    const existingLicense = await this.prisma.refereeProfile.findUnique({
+      where: { licenseNumber: profileData.licenseNumber },
+    });
+
+    if (existingLicense) {
+      throw new ConflictException('License number already exists');
+    }
+
+    const refereeProfile = await this.prisma.refereeProfile.create({
+      data: {
+        userId,
+        licenseNumber: profileData.licenseNumber,
+        martialArts: profileData.martialArts,
+        yearsExperience: profileData.yearsExperience || 0,
+        certifications: profileData.certifications,
+        level: profileData.level || 'REGIONAL',
+        assignedRegion: profileData.assignedRegion,
+        country: profileData.country,
+        bankAccountNumber: profileData.bankAccountNumber,
+        bankCode: profileData.bankCode,
+        taxId: profileData.taxId,
+        profileComplete: true,
+      },
+    });
+
+    return refereeProfile;
+  }
+
+  /**
+   * Create head referee profile after registration
+   */
+  async createHeadRefereeProfile(
+    userId: string,
+    profileData: CreateHeadRefereeProfileDto,
+  ) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+    });
+
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+
+    if (user.role !== 'HEAD_REFEREE') {
+      throw new BadRequestException(
+        'User role must be HEAD_REFEREE to create head referee profile',
+      );
+    }
+
+    // Check if license number already exists
+    const existingLicense = await this.prisma.headRefereeProfile.findUnique({
+      where: { licenseNumber: profileData.licenseNumber },
+    });
+
+    if (existingLicense) {
+      throw new ConflictException('License number already exists');
+    }
+
+    const headRefereeProfile =
+      await this.prisma.headRefereeProfile.create({
+        data: {
+          userId,
+          licenseNumber: profileData.licenseNumber,
+          martialArts: profileData.martialArts,
+          yearsExperience: profileData.yearsExperience || 0,
+          certifications: profileData.certifications,
+          assignedRegion: profileData.assignedRegion,
+          country: profileData.country,
+          bankAccountNumber: profileData.bankAccountNumber,
+          bankCode: profileData.bankCode,
+          taxId: profileData.taxId,
+          profileComplete: true,
+        },
+      });
+
+    return headRefereeProfile;
   }
 }

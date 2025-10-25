@@ -11,7 +11,7 @@ import { PrismaModule } from '../prisma/prisma.module';
 @Module({
   imports: [
     PassportModule.register({ defaultStrategy: 'jwt' }),
-    JwtModule.register({}), // Configuration is handled in JwtTokenService
+    JwtModule.register({}),
     ConfigModule,
     PrismaModule,
   ],

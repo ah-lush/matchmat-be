@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Module, NestModule, MiddlewareConsumer } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
@@ -8,7 +8,9 @@ import { PrismaModule } from './prisma/prisma.module';
 import { WebSocketModule } from './websocket/websocket.module';
 import { StripeModule } from './stripe/stripe.module';
 import { CronModule } from './cron/cron.module';
+import { UsersModule } from './users/users.module';
 import configuration from './config/configuration';
+import { LoggerMiddleware } from './common/middleware/logger.middleware';
 
 @Module({
   imports: [
@@ -19,6 +21,7 @@ import configuration from './config/configuration';
     }),
     PrismaModule,
     AuthModule,
+    UsersModule,
     S3Module,
     WebSocketModule,
     StripeModule,
@@ -27,4 +30,8 @@ import configuration from './config/configuration';
   controllers: [AppController],
   providers: [AppService],
 })
-export class AppModule {}
+export class AppModule implements NestModule {
+  configure(consumer: MiddlewareConsumer) {
+    consumer.apply(LoggerMiddleware).forRoutes('*');
+  }
+}

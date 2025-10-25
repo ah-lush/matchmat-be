@@ -8,7 +8,10 @@ async function bootstrap() {
     rawBody: true,
   });
 
-  // Enable validation pipes globally
+  app.enableCors();
+
+  app.setGlobalPrefix('api/v1');
+
   app.useGlobalPipes(
     new ValidationPipe({
       transform: true,
@@ -17,14 +20,13 @@ async function bootstrap() {
     }),
   );
 
-  // Swagger configuration
   const config = new DocumentBuilder()
-    .setTitle('NestJS Starter Template API')
+    .setTitle('Matchmat Sports Platform API')
     .setDescription(
       `
-      A complete NestJS starter template with:
+      Martial Arts Sports Management Platform API with:
       - JWT Authentication with access & refresh tokens
-      - Role-based access control (USER, ADMIN, MODERATOR)
+      - 6 Role-based access control (SUPERADMIN, COACH, REFEREE, HEAD_REFEREE, ORGANIZER, COMPETITOR)
       - PostgreSQL database with Prisma ORM
       - AWS S3 integration for file operations
       - WebSocket implementation with Socket.IO
@@ -48,22 +50,22 @@ async function bootstrap() {
       },
       'access-token',
     )
-    .addServer('http://localhost:3000', 'Development server')
+    .addServer(`http://localhost:${process.env.PORT ?? 3000}`, 'Development server')
     .build();
 
   const document = SwaggerModule.createDocument(app, config);
-  SwaggerModule.setup('api', app, document, {
+  SwaggerModule.setup('api/docs', app, document, {
     swaggerOptions: {
       persistAuthorization: true,
       tagsSorter: 'alpha',
       operationsSorter: 'alpha',
+      deepLinking: true,
     },
-    customCssUrl:
-      'https://cdnjs.cloudflare.com/ajax/libs/swagger-ui/4.15.5/swagger-ui.min.css',
-    customJs: [
-      'https://cdnjs.cloudflare.com/ajax/libs/swagger-ui/4.15.5/swagger-ui-bundle.js',
-      'https://cdnjs.cloudflare.com/ajax/libs/swagger-ui/4.15.5/swagger-ui-standalone-preset.js',
-    ],
+    customCss: `
+      .swagger-ui {
+        background: white;
+      }
+    `,
   });
 
   await app.listen(process.env.PORT ?? 3000);
@@ -72,7 +74,10 @@ async function bootstrap() {
     `🚀 Application is running on: http://localhost:${process.env.PORT ?? 3000}`,
   );
   console.log(
-    `📚 Swagger documentation is available at: http://localhost:${process.env.PORT ?? 3000}/api`,
+    `📚 Swagger documentation is available at: http://localhost:${process.env.PORT ?? 3000}/api/docs`,
+  );
+  console.log(
+    `🔌 API is available at: http://localhost:${process.env.PORT ?? 3000}/api/v1`,
   );
 }
 void bootstrap();

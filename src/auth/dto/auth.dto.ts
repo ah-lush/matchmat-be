@@ -5,8 +5,10 @@ import {
   IsOptional,
   Matches,
   IsNotEmpty,
+  IsEnum,
 } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
+import { Role } from '@prisma/client';
 
 export class RegisterDto {
   @ApiProperty({
@@ -64,6 +66,17 @@ export class RegisterDto {
   @IsOptional()
   @IsString()
   lastName?: string;
+
+  @ApiProperty({
+    description: 'User role (COACH, REFEREE, HEAD_REFEREE, ORGANIZER, or COMPETITOR). SUPERADMIN cannot be assigned during registration.',
+    enum: ['COACH', 'REFEREE', 'HEAD_REFEREE', 'ORGANIZER', 'COMPETITOR'],
+    example: 'COMPETITOR',
+  })
+  @IsEnum(['COACH', 'REFEREE', 'HEAD_REFEREE', 'ORGANIZER', 'COMPETITOR'], {
+    message: 'Role must be one of: COACH, REFEREE, HEAD_REFEREE, ORGANIZER, COMPETITOR. SUPERADMIN cannot be assigned during registration.',
+  })
+  @IsNotEmpty()
+  role: 'COACH' | 'REFEREE' | 'HEAD_REFEREE' | 'ORGANIZER' | 'COMPETITOR';
 }
 
 export class LoginDto {
@@ -93,4 +106,25 @@ export class RefreshTokenDto {
   @IsString()
   @IsNotEmpty()
   refreshToken: string;
+}
+
+export class SelectRoleDto {
+  @ApiProperty({
+    description: 'The ID of the user whose role is being changed',
+    example: 'user-id-123',
+  })
+  @IsString()
+  @IsNotEmpty()
+  userId: string;
+
+  @ApiProperty({
+    description: 'The new role to assign to the user',
+    enum: ['COMPETITOR', 'COACH', 'REFEREE', 'HEAD_REFEREE', 'ORGANIZER', 'SUPERADMIN'],
+    example: 'COMPETITOR',
+  })
+  @IsEnum(['COMPETITOR', 'COACH', 'REFEREE', 'HEAD_REFEREE', 'ORGANIZER', 'SUPERADMIN'], {
+    message: 'Role must be one of: COMPETITOR, COACH, REFEREE, HEAD_REFEREE, ORGANIZER, SUPERADMIN',
+  })
+  @IsNotEmpty()
+  role: Role;
 }
